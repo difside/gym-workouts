@@ -45,3 +45,7 @@ Development may use external references, but public launch content should be upl
 - Users can read public workouts and their own progress.
 - Trainers can read/comment only on accepted trainee relationships.
 - Admins manage global content and media.
+
+## Trainer Privacy Implementation
+
+The Supabase schema includes RLS policies for the trainer/trainee model. A trainer can read progress and create private comments only after an accepted relationship exists in `trainer_trainee_links`. Trainees and trainers can both read the private comments for their relationship; unrelated users cannot.

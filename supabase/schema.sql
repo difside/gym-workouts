@@ -121,3 +121,111 @@ create index on public.user_workout_sessions(user_id, started_at desc);
 create index on public.user_workout_sets(session_id);
 create index on public.trainer_trainee_links(trainee_id, status);
 create index on public.trainer_comments(trainee_id, created_at desc);
+
+
+-- Row level security policies
+alter table public.profiles enable row level security;
+alter table public.profile_roles enable row level security;
+alter table public.exercises enable row level security;
+alter table public.exercise_media enable row level security;
+alter table public.workout_templates enable row level security;
+alter table public.workout_template_items enable row level security;
+alter table public.user_workout_sessions enable row level security;
+alter table public.user_workout_sets enable row level security;
+alter table public.trainer_trainee_links enable row level security;
+alter table public.trainer_comments enable row level security;
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profile_roles
+    where profile_id = auth.uid() and role = 'admin'
+  );
+$$;
+
+create or replace function public.is_linked_trainer(target_trainee_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.trainer_trainee_links
+    where trainer_id = auth.uid()
+      and trainee_id = target_trainee_id
+      and status = 'accepted'
+  );
+$$;
+
+create policy "profiles read own linked or admin" on public.profiles
+for select using (id = auth.uid() or public.is_linked_trainer(id) or public.is_admin());
+
+create policy "profiles update own" on public.profiles
+for update using (id = auth.uid()) with check (id = auth.uid());
+
+create policy "published exercises readable" on public.exercises
+for select using (visibility = 'public' or created_by = auth.uid() or public.is_admin());
+
+create policy "exercise owners and admins manage" on public.exercises
+for all using (created_by = auth.uid() or public.is_admin())
+with check (created_by = auth.uid() or public.is_admin());
+
+create policy "published workout templates readable" on public.workout_templates
+for select using (visibility = 'public' or created_by = auth.uid() or public.is_admin());
+
+create policy "workout owners and admins manage" on public.workout_templates
+for all using (created_by = auth.uid() or public.is_admin())
+with check (created_by = auth.uid() or public.is_admin());
+
+create policy "template items follow template visibility" on public.workout_template_items
+for select using (
+  exists (
+    select 1 from public.workout_templates wt
+    where wt.id = template_id
+      and (wt.visibility = 'public' or wt.created_by = auth.uid() or public.is_admin())
+  )
+);
+
+create policy "users read own sessions trainers read linked" on public.user_workout_sessions
+for select using (user_id = auth.uid() or public.is_linked_trainer(user_id) or public.is_admin());
+
+create policy "users manage own sessions" on public.user_workout_sessions
+for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create policy "users and linked trainers read session sets" on public.user_workout_sets
+for select using (
+  exists (
+    select 1 from public.user_workout_sessions s
+    where s.id = session_id
+      and (s.user_id = auth.uid() or public.is_linked_trainer(s.user_id) or public.is_admin())
+  )
+);
+
+create policy "users manage own session sets" on public.user_workout_sets
+for all using (
+  exists (select 1 from public.user_workout_sessions s where s.id = session_id and s.user_id = auth.uid())
+) with check (
+  exists (select 1 from public.user_workout_sessions s where s.id = session_id and s.user_id = auth.uid())
+);
+
+create policy "trainer trainee links visible to participants" on public.trainer_trainee_links
+for select using (trainer_id = auth.uid() or trainee_id = auth.uid() or public.is_admin());
+
+create policy "trainers create invites" on public.trainer_trainee_links
+for insert with check (trainer_id = auth.uid());
+
+create policy "participants update relationship status" on public.trainer_trainee_links
+for update using (trainer_id = auth.uid() or trainee_id = auth.uid() or public.is_admin())
+with check (trainer_id = auth.uid() or trainee_id = auth.uid() or public.is_admin());
+
+create policy "private comments visible to participants" on public.trainer_comments
+for select using (trainer_id = auth.uid() or trainee_id = auth.uid() or public.is_admin());
+
+create policy "linked trainers create private comments" on public.trainer_comments
+for insert with check (trainer_id = auth.uid() and public.is_linked_trainer(trainee_id));
