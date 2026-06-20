@@ -23,3 +23,14 @@ All APIs should be versioned under `/v1` and return JSON suitable for web and Ko
 - Return media as explicit objects: `type`, `url`, `thumbnail_url`, `license_status`.
 - Do not return HTML as API data.
 - Keep units explicit: `weight_kg`, `duration_sec`, `rest_sec`.
+
+## Frontend Repository Modules
+
+The static prototype now has cloud-ready repository modules that mirror this API contract:
+
+- `src/api/httpClient.js` - small JSON HTTP client with typed API errors.
+- `src/repositories/workoutRepository.js` - exercise, template, session, set, and history calls.
+- `src/repositories/trainerRepository.js` - trainer invite, trainee progress, and private comment calls.
+- `src/config/runtimeConfig.js` - reads runtime config from `window.GYM_WORKOUTS_CONFIG`.
+
+These modules are intentionally not wired into the localStorage app yet; they define the seam for switching persistence to the backend without changing UI behavior first.
