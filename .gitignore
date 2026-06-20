@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Dependencies / build outputs
+node_modules/
+dist/
+build/
+.cache/
+.env
+.env.*
+
+# Local servers / logs
+*.log
